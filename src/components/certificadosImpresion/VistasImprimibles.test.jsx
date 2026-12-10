@@ -215,6 +215,23 @@ describe("vistas imprimibles de certificados", () => {
     );
   });
 
+  it("agrega «promovido(a) al grado» solo si se escribe, sin imprimir el campo", async () => {
+    const user = userEvent.setup();
+    render(<CertificadoAprobadoPreview certificado={CERTIFICADO} onBack={vi.fn()} />);
+
+    expect(textoParrafo()).not.toContain("promovid");
+
+    const campo = screen.getByRole("textbox", { name: "Promovido(a) al grado" });
+    expect(campo.closest(".no-print")).not.toBeNull();
+    await user.type(campo, "Cuarto");
+    await user.selectOptions(screen.getByRole("combobox", { name: "En el texto decir" }), "nina");
+
+    expect(textoParrafo()).toContain(
+      "del año lectivo 2026, y fue promovida al grado CUARTO.",
+    );
+    expect(screen.getByText("CUARTO").tagName).toBe("STRONG");
+  });
+
   it("deja el desempeño de conducta en raya hasta elegirlo", async () => {
     const user = userEvent.setup();
     render(<CertificadoConductaPreview certificado={CERTIFICADO} onBack={vi.fn()} />);

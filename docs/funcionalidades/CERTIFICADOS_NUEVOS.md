@@ -158,6 +158,12 @@ Tomadas el 2026-11-05; el usuario siguió las tres recomendaciones.
     Vuelve a neutro con cada estudiante.
   - **"Desempeño"** (solo conducta): Superior, Alto, Básico o Bajo. Sin
     elegir, "DESEMPEÑO ________", para llenarlo a mano.
+  - **"Promovido(a) al grado"** (solo aprobado, 2026-12-10): un campo de texto.
+    Lo escrito sale en negrita y en mayúsculas al final del párrafo: "…del año
+    lectivo 2026, y fue promovido(a) al grado CUARTO." Concuerda con "En el
+    texto decir" (promovido, promovida). Vacío, la frase no sale y el texto
+    queda como antes. El sistema no calcula el grado siguiente; es solo para
+    esta impresión y no se guarda.
 - Lo que falta en la ficha también sale en raya (sin número de documento,
   sin curso).
 - Textos: `utils/certificadosImpresion/certificadosFormales.js`, con pruebas

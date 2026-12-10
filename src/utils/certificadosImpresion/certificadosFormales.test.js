@@ -122,6 +122,30 @@ describe("certificados con el formato de los modelos", () => {
       "JARDÍN",
     ]);
 
+    // «Promovido(a) al grado»: concuerda con el tratamiento y, en blanco, no sale.
+    const promovido = parrafoCertificado({
+      tipo: "aprobado",
+      certificado: CERTIFICADO,
+      tratamiento: "nino",
+      promovidoA: "  Transición ",
+    });
+    expect(unir(promovido)).toBe(
+      "Que el niño WILKIS JUNIOR ACOSTA, identificado con R.C. No. 1,041,853,132, cursó y aprobó "
+        + "en esta institución el grado JARDÍN del nivel de Educación Preescolar del año lectivo "
+        + "2025, y fue promovido al grado TRANSICIÓN.",
+    );
+    expect(promovido.filter((parte) => parte.negrita).map((parte) => parte.texto)).toEqual([
+      "WILKIS JUNIOR ACOSTA",
+      "JARDÍN",
+      "TRANSICIÓN",
+    ]);
+    expect(unir(parrafoCertificado({
+      tipo: "aprobado", certificado: CERTIFICADO, tratamiento: "neutro", promovidoA: "Primero",
+    }))).toContain(", y fue promovido(a) al grado PRIMERO.");
+    expect(unir(parrafoCertificado({
+      tipo: "aprobado", certificado: CERTIFICADO, tratamiento: "nino", promovidoA: "   ",
+    }))).toBe(unir(aprobado));
+
     expect(unir(parrafoCertificado({
       tipo: "conducta",
       certificado: { ...CERTIFICADO, nivel: null },

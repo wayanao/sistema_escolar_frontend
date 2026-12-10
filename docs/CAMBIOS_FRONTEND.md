@@ -1,5 +1,20 @@
 # Cambios Frontend
 
+## 2026-12-10 - Certificado de aprobado: «Promovido(a) al grado»
+
+- Pedido del usuario: anotar a qué grado pasa el estudiante, escrito a mano
+  antes de imprimir.
+- Arriba de la hoja (no se imprime) hay un campo nuevo, **"Promovido(a) al
+  grado"** (`CampoTextoCertificado` en `CertificadoFormal.jsx`). Lo escrito se
+  agrega al párrafo: "…del año lectivo 2026, y fue promovido(a) al grado
+  CUARTO.", en negrita y mayúsculas, con "promovido" o "promovida" según "En
+  el texto decir".
+- Vacío, el certificado queda igual que antes. No se guarda ni se calcula: es
+  solo para esa impresión. Sin cambios de backend.
+- Pruebas: `certificadosFormales.test.js` (texto, concordancia y campo en
+  blanco) y `VistasImprimibles.test.jsx` (el campo no se imprime y cambia la
+  hoja).
+
 ## 2026-11-23 - Boletín final avisa cuando la planilla cambió después de guardar
 
 - Caso real (Jardín A, periodo 4): se cambiaron caritas en la planilla después

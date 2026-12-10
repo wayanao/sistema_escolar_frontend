@@ -34,6 +34,26 @@ export function OpcionCertificado({ etiqueta, valor, opciones, onCambiar }) {
   );
 }
 
+// Lo mismo, pero para escribir: arriba de la hoja y no sale en el papel.
+export function CampoTextoCertificado({ etiqueta, valor, placeholder, onCambiar }) {
+  const id = useId();
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block text-xs font-semibold text-slate-600">
+        {etiqueta}
+      </label>
+      <input
+        id={id}
+        type="text"
+        value={valor}
+        placeholder={placeholder}
+        onChange={(event) => onCambiar(event.target.value)}
+        className="w-44 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm shadow-sm focus:border-purple-500 focus:outline-none focus:ring-2 focus:ring-purple-100"
+      />
+    </div>
+  );
+}
+
 // Hoja con el formato de los modelos del colegio (matrícula, conducta,
 // aprobado, paz y salvo, costos). `construirParrafo(tratamiento)` da el
 // párrafo de cada uno y `despuesDelParrafo`, lo que va debajo (la lista de

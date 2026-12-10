@@ -183,7 +183,9 @@ const negrita = (contenido) => ({ texto: contenido, negrita: true });
 
 // El párrafo después de «CERTIFICA:», en partes: las de `negrita: true` (el
 // nombre, el grado, el desempeño) salen resaltadas, como en los modelos.
-export function parrafoCertificado({ tipo, certificado, tratamiento, desempeno }) {
+// `promovidoA` (solo aprobado) es el grado que el admin escribe al imprimir;
+// vacío, la frase de la promoción no sale.
+export function parrafoCertificado({ tipo, certificado, tratamiento, desempeno, promovidoA }) {
   const { label: sujeto, genero } = obtenerTratamiento(tratamiento);
   const nombre = certificado.estudiante_nombre_completo?.toLocaleUpperCase("es-CO") || RAYA;
   const grado = certificado.curso?.toLocaleUpperCase("es-CO") || RAYA;
@@ -211,7 +213,17 @@ export function parrafoCertificado({ tipo, certificado, tratamiento, desempeno }
     ];
   }
   if (tipo === "aprobado") {
-    return [...inicio, texto("cursó y aprobó en esta institución"), ...delGrado, texto(".")];
+    const gradoSiguiente = String(promovidoA ?? "").trim().toLocaleUpperCase("es-CO");
+    const promocion = gradoSiguiente
+      ? [texto(`, y fue ${concordar("promovid", genero)} al grado `), negrita(gradoSiguiente)]
+      : [];
+    return [
+      ...inicio,
+      texto("cursó y aprobó en esta institución"),
+      ...delGrado,
+      ...promocion,
+      texto("."),
+    ];
   }
   if (tipo === "paz-salvo") {
     return [
