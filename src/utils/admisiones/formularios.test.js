@@ -5,6 +5,8 @@ import {
   CAMPOS_ESTUDIOS_ANTERIORES,
   CAMPOS_FAMILIA_ENTREVISTA,
   LIMITES_TEXTO,
+  aspiranteNuevoTieneDatos,
+  cambiosDeLaFicha,
   construirCuerpoAdmision,
   construirCuerpoAspirante,
   construirCuerpoResultado,
@@ -300,5 +302,86 @@ describe("las secciones de la entrevista que se abren y se cierran", () => {
       respondidas: 0,
       total: 5,
     });
+  });
+});
+
+// 2026-12-14: un solo botón guarda la ficha del aspirante (entrevista y
+// resultado) y manda solo lo que cambió. Ver "Un solo botón para guardar" en
+// docs/funcionalidades/ENTREVISTA_ADMISION.md.
+describe("qué cambió en la ficha del aspirante", () => {
+  const GUARDADA = {
+    id: 7,
+    nombre: "Lina",
+    apellido: "Díaz",
+    curso_id: 20,
+    autoriza_datos: true,
+    autoriza_nombre: "Marta Díaz",
+    entrevistador: "Psicóloga Ruiz",
+    resultado: "aprobado",
+    motivo_resultado: null,
+  };
+
+  const cambios = ({ formulario = {}, resultado = {}, respuestasCambiadas = false } = {}) =>
+    cambiosDeLaFicha({
+      admision: GUARDADA,
+      formulario: { ...formularioDesdeAdmision(GUARDADA), ...formulario },
+      resultado: { ...resultadoDesdeAdmision(GUARDADA), ...resultado },
+      respuestasCambiadas,
+    });
+
+  it("recién abierta no hay nada que guardar", () => {
+    expect(cambios()).toEqual({ ficha: false, resultado: false });
+  });
+
+  it("escribir en la entrevista o en los datos del aspirante es un cambio de la ficha", () => {
+    expect(cambios({ formulario: { observaciones: "Familia muy interesada" } })).toEqual({
+      ficha: true,
+      resultado: false,
+    });
+    expect(cambios({ formulario: { acudiente_telefono: "300 111 2222" } }).ficha).toBe(true);
+  });
+
+  it("un espacio de más o una mayúscula que la página pone sola no cuentan", () => {
+    expect(
+      cambios({ formulario: { entrevistador: "  psicóloga ruiz ", nombre: "lina" } }),
+    ).toEqual({ ficha: false, resultado: false });
+  });
+
+  it("tocar una respuesta del anexo es un cambio de la ficha", () => {
+    expect(cambios({ respuestasCambiadas: true })).toEqual({ ficha: true, resultado: false });
+  });
+
+  it("elegir otro resultado o cambiar el motivo es un cambio del resultado", () => {
+    expect(cambios({ resultado: { resultado: "pendiente" } })).toEqual({
+      ficha: false,
+      resultado: true,
+    });
+    expect(cambios({ resultado: { motivo_resultado: "Cumple los requisitos" } }).resultado).toBe(
+      true,
+    );
+  });
+
+  it("un motivo con solo espacios, sobre uno vacío, no es un cambio", () => {
+    expect(cambios({ resultado: { motivo_resultado: "   " } }).resultado).toBe(false);
+  });
+
+  it("puede haber cambios en las dos partes a la vez", () => {
+    expect(
+      cambios({ formulario: { vive_con: "Con la mamá" }, resultado: { resultado: "no_aprobado" } }),
+    ).toEqual({ ficha: true, resultado: true });
+  });
+});
+
+describe("un aspirante nuevo a medio escribir", () => {
+  it("vacío, o con solo espacios, no tiene nada que perder", () => {
+    expect(aspiranteNuevoTieneDatos(crearFormularioAdmision())).toBe(false);
+    expect(aspiranteNuevoTieneDatos({ ...crearFormularioAdmision(), nombre: "   " })).toBe(false);
+  });
+
+  it("con algo escrito o marcado, sí", () => {
+    expect(aspiranteNuevoTieneDatos({ ...crearFormularioAdmision(), nombre: "Lina" })).toBe(true);
+    expect(aspiranteNuevoTieneDatos({ ...crearFormularioAdmision(), autoriza_datos: true })).toBe(
+      true,
+    );
   });
 });

@@ -1,5 +1,4 @@
 import { RESULTADOS, etiquetaResultado } from "../../utils/admisiones/admisiones";
-import SpinnerView from "../anioLectivo/SpinnerView";
 import { claseCampo } from "./CamposAdmision";
 
 // El resultado de la entrevista (paso E4). "No aprobado" exige el motivo; el
@@ -7,14 +6,10 @@ import { claseCampo } from "./CamposAdmision";
 // (Corte Constitucional, T-510 de 1994) y, desde el paso E11 (decisión 14),
 // que tampoco valen un diagnóstico, una discapacidad, la salud ni la
 // situación familiar (Decreto 1421 de 2017). Solo presenta.
-export default function ResultadoAdmisionView({
-  resultado,
-  errores,
-  deshabilitado,
-  guardando,
-  onCambiar,
-  onGuardar,
-}) {
+//
+// Desde el 2026-12-14 no tiene botón propio: lo guarda el único botón de la
+// ficha ("Guardar entrevista y resultado"), junto con la entrevista.
+export default function ResultadoAdmisionView({ resultado, errores, deshabilitado, onCambiar }) {
   const errorMotivo = errores.motivo_resultado;
 
   return (
@@ -57,18 +52,6 @@ export default function ResultadoAdmisionView({
         </p>
         {errorMotivo && <p className="mt-1 text-sm text-red-700">{errorMotivo}</p>}
       </fieldset>
-
-      {!deshabilitado && (
-        <button
-          type="button"
-          onClick={onGuardar}
-          disabled={guardando}
-          className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2 font-semibold text-white hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-        >
-          {guardando && <SpinnerView />}
-          {guardando ? "Guardando resultado..." : "Guardar resultado"}
-        </button>
-      )}
     </section>
   );
 }

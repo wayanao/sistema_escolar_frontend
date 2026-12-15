@@ -204,6 +204,43 @@ export function validarResultado({ resultado, motivo_resultado }) {
   return {};
 }
 
+// 2026-12-14: un solo botón guarda la ficha del aspirante (los datos, la
+// entrevista y el resultado). Antes eran dos, y cada uno borraba sin aviso lo
+// que el otro no había guardado. Ver "Un solo botón para guardar" en
+// docs/funcionalidades/ENTREVISTA_ADMISION.md.
+//
+// Lo escrito se compara con lo guardado tal como viajaría al backend: un
+// espacio de más o una mayúscula que la página pone sola no cuentan como
+// cambio. El resultado se mira aparte porque reenviarlo sin cambios movería
+// su fecha de decisión: el backend la pone cada vez que se guarda uno que no
+// es "pendiente".
+const mismoCuerpo = (uno, otro) => {
+  const campos = Object.keys(uno);
+  return (
+    campos.length === Object.keys(otro).length &&
+    campos.every((campo) => uno[campo] === otro[campo])
+  );
+};
+
+// `{ ficha, resultado }`: si hay que mandar `PUT /admisiones/{id}` (datos,
+// entrevista o respuestas del anexo) y si hay que mandar el resultado.
+export function cambiosDeLaFicha({ admision, formulario, resultado, respuestasCambiadas = false }) {
+  const fichaGuardada = construirCuerpoAdmision(formularioDesdeAdmision(admision));
+  const resultadoGuardado = construirCuerpoResultado(resultadoDesdeAdmision(admision));
+  return {
+    ficha:
+      respuestasCambiadas || !mismoCuerpo(construirCuerpoAdmision(formulario), fichaGuardada),
+    resultado: !mismoCuerpo(construirCuerpoResultado(resultado), resultadoGuardado),
+  };
+}
+
+// Un aspirante nuevo a medio escribir: algo de lo que viajaría al registrarlo.
+export const aspiranteNuevoTieneDatos = (formulario) =>
+  !mismoCuerpo(
+    construirCuerpoAspirante(formulario),
+    construirCuerpoAspirante(crearFormularioAdmision()),
+  );
+
 // Paso E5: lo que la admisión pone en la ficha del estudiante al matricular.
 // Los datos del aspirante y lo que pasó a la entrevista (decisión 6), solo si
 // tienen algo: un vacío no borra lo que ya traiga la ficha (la de un

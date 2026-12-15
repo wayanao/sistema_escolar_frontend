@@ -1,5 +1,40 @@
 # Cambios Frontend
 
+## 2026-12-14 - Admisiones: un solo botón para guardar la ficha del aspirante
+
+- Caso real (colegio 2005): 5 de los 6 aspirantes de 2027 tenían la entrevista
+  vacía, y 3 de ellos estaban aprobados. La ficha tenía dos botones morados
+  iguales, "Guardar datos y entrevista" y "Guardar resultado", y cada uno
+  volvía a pintar la ficha con lo guardado: lo que el otro no había guardado
+  se borraba sin aviso. Una prueba lo confirmó en cuatro casos: "Guardar
+  resultado" borraba la entrevista escrita; "Guardar datos y entrevista"
+  devolvía a "Pendiente" el resultado elegido; "Matricular" perdía la
+  entrevista para siempre (la admisión queda de solo consulta); y Cerrar,
+  Abrir otro o Nuevo aspirante la olvidaban sin preguntar.
+- Ahora la ficha tiene **un solo botón** al final, "Guardar entrevista y
+  resultado". Valida todo antes de enviar y manda solo lo que cambió: primero
+  `PUT /admisiones/{id}` y después `PUT /admisiones/{id}/resultado`. El
+  resultado no se reenvía si no cambió, porque el backend movería su fecha de
+  decisión. Si falla la entrevista, no manda el resultado; si se guarda la
+  entrevista y falla el resultado, lo dice así y el resultado elegido sigue en
+  pantalla. Sin cambios: "No hay cambios por guardar." y ninguna petición.
+- Junto al botón, "Tienes cambios sin guardar". Con cambios, Cerrar, Abrir
+  otro aspirante, Nuevo aspirante (también uno nuevo a medio escribir) y
+  "← Años lectivos" preguntan antes ("Seguir aquí" / "Salir sin guardar").
+  Matricular e Imprimir piden guardar primero, y cerrar o recargar la pestaña
+  hace que el navegador pregunte. El menú lateral no se puede frenar (la app
+  usa `BrowserRouter`, sin `useBlocker`).
+- Peticiones: guardar entrevista y resultado pasa de 4 a 3 (una sola recarga
+  de la lista). Sin cambios de backend.
+- Archivos: `utils/admisiones/formularios.js` (`cambiosDeLaFicha`,
+  `aspiranteNuevoTieneDatos`), `hooks/admisiones/useComandosAdmision.js`,
+  `components/admisiones/FichaAdmisionView.jsx`, `ResultadoAdmisionView.jsx`,
+  `EncabezadoAdmisionesView.jsx` y `pages/AdmisionesAdmin.jsx`. Detalle en
+  `docs/funcionalidades/ENTREVISTA_ADMISION.md`, "Un solo botón para guardar".
+- Pruebas: en `formularios.test.js`, `useComandosAdmision.test.js`,
+  `FichaAdmisionView.test.jsx` y `AdmisionesAdmin.test.jsx`; antes del código
+  fallaban 35.
+
 ## 2026-12-10 - Certificado de aprobado: «Promovido(a) al grado»
 
 - Pedido del usuario: anotar a qué grado pasa el estudiante, escrito a mano

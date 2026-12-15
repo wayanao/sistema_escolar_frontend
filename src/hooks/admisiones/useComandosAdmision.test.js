@@ -185,6 +185,8 @@ describe("ficha del aspirante", () => {
     expect(recargar).toHaveBeenCalledTimes(1);
   });
 
+  // 2026-12-14: el resultado ya no tiene botón propio; lo guarda el mismo
+  // botón de la ficha.
   it("no aprobado sin motivo no llama al backend", async () => {
     const { result } = montar();
     await abrirFicha(result);
@@ -192,7 +194,7 @@ describe("ficha del aspirante", () => {
 
     let respuesta;
     await act(async () => {
-      respuesta = await result.current.guardarResultado();
+      respuesta = await result.current.guardarFicha();
     });
 
     expect(respuesta).toEqual({ estado: "validacion" });
@@ -215,12 +217,14 @@ describe("ficha del aspirante", () => {
       result.current.cambiarResultado("motivo_resultado", " Cupo lleno ");
     });
 
-    await act(() => result.current.guardarResultado());
+    await act(() => result.current.guardarFicha());
 
     expect(mocks.cambiarResultadoAdmision).toHaveBeenCalledWith(7, {
       resultado: "no_aprobado",
       motivo_resultado: "Cupo lleno",
     });
+    // Solo cambió el resultado: los datos y la entrevista no viajan.
+    expect(mocks.actualizarAdmision).not.toHaveBeenCalled();
     expect(result.current.mensaje).toBe("Resultado de Lina Díaz: No aprobado.");
     expect(result.current.resultado.motivo_resultado).toBe("Cupo lleno");
     expect(recargar).toHaveBeenCalledTimes(1);
@@ -412,16 +416,27 @@ describe("preguntas del anexo (paso E11)", () => {
     });
   });
 
-  it("después de guardar, volver a guardar sin tocar no lo manda otra vez", async () => {
-    mocks.actualizarAdmision.mockResolvedValue({ ...DETALLE, cuestionario: { usa_panal: { respuesta: "si" } } });
+  // Ajustada a propósito el 2026-12-14: guardar otra vez sin tocar nada ya no
+  // llama al backend. Lo que fija sigue igual: si después solo cambia la
+  // entrevista, las respuestas no viajan otra vez.
+  it("después de guardar, volver a guardar sin tocar las preguntas no las manda otra vez", async () => {
+    mocks.actualizarAdmision
+      .mockResolvedValueOnce({ ...DETALLE, cuestionario: { usa_panal: { respuesta: "si" } } })
+      .mockResolvedValueOnce({
+        ...DETALLE,
+        entrevistador: "Psicóloga Ruiz",
+        cuestionario: { usa_panal: { respuesta: "si" } },
+      });
     const { result } = montarConPreguntas();
     await abrirFicha(result);
     act(() => result.current.cambiarRespuesta(USA_PANAL, "elegir", "si"));
     await act(() => result.current.guardarFicha());
 
+    act(() => result.current.cambiarCampo("entrevistador", "Psicóloga Ruiz"));
     await act(() => result.current.guardarFicha());
 
     const [, segundo] = mocks.actualizarAdmision.mock.calls[1];
+    expect(segundo.entrevistador).toBe("Psicóloga Ruiz");
     expect("cuestionario" in segundo).toBe(false);
   });
 
@@ -510,5 +525,213 @@ describe("cambios sin guardar, para imprimir (paso E12)", () => {
     const { result } = montar();
 
     expect(result.current.hayCambiosSinGuardar).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-14: un solo botón guarda la ficha (entrevista y resultado). Antes
+// eran dos, y cada uno borraba sin aviso lo que el otro no había guardado
+// (así se perdieron entrevistas del colegio 2005). Ver "Un solo botón para
+// guardar" en docs/funcionalidades/ENTREVISTA_ADMISION.md.
+// ---------------------------------------------------------------------------
+
+describe("un solo botón para guardar (2026-12-14)", () => {
+  const CON_ENTREVISTA = { ...DETALLE, entrevistador: "Psicóloga Ruiz", observaciones: "Interesados" };
+
+  function escribirEntrevistaYAprobar(result) {
+    act(() => {
+      result.current.cambiarCampo("entrevistador", "Psicóloga Ruiz");
+      result.current.cambiarCampo("observaciones", "Interesados");
+      result.current.cambiarResultado("resultado", "aprobado");
+    });
+  }
+
+  it("guarda la entrevista y el resultado juntos, en ese orden, sin perder nada", async () => {
+    mocks.actualizarAdmision.mockResolvedValue(CON_ENTREVISTA);
+    mocks.cambiarResultadoAdmision.mockResolvedValue({ ...CON_ENTREVISTA, resultado: "aprobado" });
+    const { result } = montar();
+    await abrirFicha(result);
+    escribirEntrevistaYAprobar(result);
+
+    let respuesta;
+    await act(async () => {
+      respuesta = await result.current.guardarFicha();
+    });
+
+    expect(respuesta).toEqual({ estado: "exito" });
+    expect(mocks.actualizarAdmision).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ entrevistador: "Psicóloga Ruiz", observaciones: "Interesados" }),
+    );
+    expect(mocks.cambiarResultadoAdmision).toHaveBeenCalledWith(7, {
+      resultado: "aprobado",
+      motivo_resultado: null,
+    });
+    const [primero] = mocks.actualizarAdmision.mock.invocationCallOrder;
+    const [segundo] = mocks.cambiarResultadoAdmision.mock.invocationCallOrder;
+    expect(primero).toBeLessThan(segundo);
+    expect(result.current.formulario.entrevistador).toBe("Psicóloga Ruiz");
+    expect(result.current.formulario.observaciones).toBe("Interesados");
+    expect(result.current.resultado.resultado).toBe("aprobado");
+    expect(result.current.hayCambiosSinGuardar).toBe(false);
+    expect(result.current.mensaje).toBe(
+      "Se guardaron los datos y la entrevista de Lina Díaz. Resultado: Aprobado.",
+    );
+    // Una sola recarga de la lista, aunque fueron dos guardados.
+    expect(recargar).toHaveBeenCalledTimes(1);
+  });
+
+  it("si solo cambió la entrevista, el resultado no viaja (no mueve su fecha de decisión)", async () => {
+    const aprobada = { ...DETALLE, resultado: "aprobado" };
+    mocks.obtenerAdmision.mockResolvedValue(aprobada);
+    mocks.actualizarAdmision.mockResolvedValue({ ...aprobada, entrevistador: "Psicóloga Ruiz" });
+    const { result } = montar();
+    await abrirFicha(result);
+    act(() => result.current.cambiarCampo("entrevistador", "Psicóloga Ruiz"));
+
+    await act(() => result.current.guardarFicha());
+
+    expect(mocks.actualizarAdmision).toHaveBeenCalledTimes(1);
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
+    expect(result.current.resultado.resultado).toBe("aprobado");
+    expect(result.current.mensaje).toBe("Se guardaron los datos y la entrevista de Lina Díaz.");
+  });
+
+  it("sin cambios no llama al backend y lo dice", async () => {
+    const { result } = montar();
+    await abrirFicha(result);
+
+    let respuesta;
+    await act(async () => {
+      respuesta = await result.current.guardarFicha();
+    });
+
+    expect(respuesta).toEqual({ estado: "sin_cambios" });
+    expect(mocks.actualizarAdmision).not.toHaveBeenCalled();
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
+    expect(result.current.mensaje).toBe("No hay cambios por guardar.");
+    expect(recargar).not.toHaveBeenCalled();
+  });
+
+  it("falta el motivo de No aprobado: no envía nada, tampoco la entrevista", async () => {
+    const { result } = montar();
+    await abrirFicha(result);
+    act(() => {
+      result.current.cambiarCampo("entrevistador", "Psicóloga Ruiz");
+      result.current.cambiarResultado("resultado", "no_aprobado");
+    });
+
+    let respuesta;
+    await act(async () => {
+      respuesta = await result.current.guardarFicha();
+    });
+
+    expect(respuesta).toEqual({ estado: "validacion" });
+    expect(mocks.actualizarAdmision).not.toHaveBeenCalled();
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
+    expect(result.current.formulario.entrevistador).toBe("Psicóloga Ruiz");
+  });
+
+  it("si falla la entrevista, no manda el resultado y todo queda en pantalla", async () => {
+    mocks.actualizarAdmision.mockRejectedValue({
+      response: { data: { detail: "Ya hay un aspirante con el documento 2001 en 2027." } },
+    });
+    const { result } = montar();
+    await abrirFicha(result);
+    escribirEntrevistaYAprobar(result);
+
+    let respuesta;
+    await act(async () => {
+      respuesta = await result.current.guardarFicha();
+    });
+
+    expect(respuesta).toEqual({ estado: "error" });
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
+    expect(result.current.error).toBe("Ya hay un aspirante con el documento 2001 en 2027.");
+    expect(result.current.formulario.entrevistador).toBe("Psicóloga Ruiz");
+    expect(result.current.resultado.resultado).toBe("aprobado");
+    expect(result.current.hayCambiosSinGuardar).toBe(true);
+    expect(recargar).not.toHaveBeenCalled();
+  });
+
+  it("si se guarda la entrevista y no el resultado, lo dice y el resultado sigue en pantalla", async () => {
+    mocks.actualizarAdmision.mockResolvedValue(CON_ENTREVISTA);
+    mocks.cambiarResultadoAdmision.mockRejectedValueOnce({
+      response: { data: { detail: "El año lectivo 2027 no está en preparación." } },
+    });
+    const { result } = montar();
+    await abrirFicha(result);
+    escribirEntrevistaYAprobar(result);
+
+    let respuesta;
+    await act(async () => {
+      respuesta = await result.current.guardarFicha();
+    });
+
+    expect(respuesta).toEqual({ estado: "error" });
+    expect(result.current.error).toBe(
+      "Se guardó la entrevista, pero no el resultado: El año lectivo 2027 no está en preparación. " +
+        "Vuelve a oprimir «Guardar entrevista y resultado».",
+    );
+    expect(result.current.admision).toBe(CON_ENTREVISTA);
+    expect(result.current.formulario.entrevistador).toBe("Psicóloga Ruiz");
+    expect(result.current.resultado.resultado).toBe("aprobado");
+    expect(result.current.hayCambiosSinGuardar).toBe(true);
+    // La entrevista sí quedó guardada: la lista se recarga.
+    expect(recargar).toHaveBeenCalledTimes(1);
+
+    // Al volver a oprimir, solo falta el resultado.
+    mocks.cambiarResultadoAdmision.mockResolvedValueOnce({ ...CON_ENTREVISTA, resultado: "aprobado" });
+    await act(() => result.current.guardarFicha());
+
+    expect(mocks.actualizarAdmision).toHaveBeenCalledTimes(1);
+    expect(mocks.cambiarResultadoAdmision).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBe("");
+    expect(result.current.mensaje).toBe("Resultado de Lina Díaz: Aprobado.");
+    expect(result.current.hayCambiosSinGuardar).toBe(false);
+  });
+});
+
+describe("cambios sin guardar (avisos de la pantalla, 2026-12-14)", () => {
+  it("elegir otro resultado o escribir el motivo también es un cambio", async () => {
+    const { result } = montar();
+    await abrirFicha(result);
+
+    act(() => result.current.cambiarResultado("resultado", "aprobado"));
+    expect(result.current.hayCambiosSinGuardar).toBe(true);
+
+    act(() => result.current.cambiarResultado("resultado", "pendiente"));
+    expect(result.current.hayCambiosSinGuardar).toBe(false);
+
+    act(() => result.current.cambiarResultado("motivo_resultado", "Cupo"));
+    expect(result.current.hayCambiosSinGuardar).toBe(true);
+  });
+
+  it("un aspirante nuevo a medio escribir tiene cambios; uno vacío no", () => {
+    const { result } = montar();
+    act(() => result.current.abrirNuevo());
+    expect(result.current.hayCambiosSinGuardar).toBe(false);
+
+    act(() => result.current.cambiarCampo("nombre", "Lina"));
+
+    expect(result.current.hayCambiosSinGuardar).toBe(true);
+  });
+
+  it("con cambios, cerrar o recargar la pestaña pide confirmación al navegador", async () => {
+    mocks.actualizarAdmision.mockResolvedValue({ ...DETALLE, entrevistador: "Psicóloga Ruiz" });
+    const { result } = montar();
+    const intentarSalir = () => {
+      const evento = new Event("beforeunload", { cancelable: true });
+      window.dispatchEvent(evento);
+      return evento.defaultPrevented;
+    };
+    await abrirFicha(result);
+    expect(intentarSalir()).toBe(false);
+
+    act(() => result.current.cambiarCampo("entrevistador", "Psicóloga Ruiz"));
+    expect(intentarSalir()).toBe(true);
+
+    await act(() => result.current.guardarFicha());
+    expect(intentarSalir()).toBe(false);
   });
 });

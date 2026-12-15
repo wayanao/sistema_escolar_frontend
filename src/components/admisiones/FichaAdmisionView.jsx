@@ -26,6 +26,10 @@ const SIN_RESPUESTAS = {};
 // La ficha de un aspirante (paso E4): sus datos, la entrevista, las preguntas
 // del anexo (paso E11) y el resultado. Qué se puede cambiar lo dice el
 // backend (`editable`); sin eso, todo queda de solo consulta. Solo presenta.
+//
+// Desde el 2026-12-14, un solo botón al final guarda todo ("Guardar
+// entrevista y resultado"), y a su lado se avisa si hay cambios sin guardar.
+// Antes el resultado tenía su propio botón y se perdían entrevistas.
 export default function FichaAdmisionView({
   admision,
   formulario,
@@ -34,12 +38,11 @@ export default function FichaAdmisionView({
   resultado,
   erroresResultado,
   guardando,
-  guardandoResultado,
+  hayCambiosSinGuardar = false,
   borrando,
   onCambiar,
   onGuardar,
   onCambiarResultado,
-  onGuardarResultado,
   onBorrar,
   onCerrar,
   onMatricular,
@@ -160,28 +163,28 @@ export default function FichaAdmisionView({
           deshabilitado={!editable}
           onCambiarRespuesta={onCambiarRespuesta}
         />
-        {editable && (
-          <button
-            type="submit"
-            disabled={guardando}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-4 py-2 font-semibold text-white hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
-          >
-            {guardando && <SpinnerView />}
-            {guardando ? "Guardando..." : "Guardar datos y entrevista"}
-          </button>
-        )}
-      </form>
-
-      <div className="mt-6">
         <ResultadoAdmisionView
           resultado={resultado}
           errores={erroresResultado}
           deshabilitado={!editable}
-          guardando={guardandoResultado}
           onCambiar={onCambiarResultado}
-          onGuardar={onGuardarResultado}
         />
-      </div>
+        {editable && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
+            <button
+              type="submit"
+              disabled={guardando}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-purple-700 px-5 py-3 text-base font-bold text-white hover:bg-purple-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+            >
+              {guardando && <SpinnerView />}
+              {guardando ? "Guardando..." : "Guardar entrevista y resultado"}
+            </button>
+            {hayCambiosSinGuardar && !guardando && (
+              <p className="text-sm font-semibold text-amber-700">Tienes cambios sin guardar</p>
+            )}
+          </div>
+        )}
+      </form>
 
       {editable && (
         <div className="mt-6 border-t pt-4">

@@ -15,6 +15,8 @@ import {
   validarCuestionario,
 } from "../../utils/admisiones/cuestionario";
 import {
+  aspiranteNuevoTieneDatos,
+  cambiosDeLaFicha,
   construirCuerpoAdmision,
   construirCuerpoAspirante,
   construirCuerpoResultado,
@@ -27,6 +29,21 @@ import {
 
 const nombreDe = ({ nombre, apellido }) =>
   [nombre, apellido].filter(Boolean).join(" ").trim();
+
+const SIN_CAMBIOS = Object.freeze({ ficha: false, resultado: false });
+
+const conPunto = (texto) => (/[.!?]$/.test(texto) ? texto : `${texto}.`);
+
+// Lo que dice la página al guardar la ficha, según lo que viajó.
+function mensajeDeGuardado(detalle, { datos, resultado }) {
+  const nombre = nombreDe(detalle);
+  const etiqueta = etiquetaResultado(detalle.resultado);
+  if (datos && resultado) {
+    return `Se guardaron los datos y la entrevista de ${nombre}. Resultado: ${etiqueta}.`;
+  }
+  if (datos) return `Se guardaron los datos y la entrevista de ${nombre}.`;
+  return `Resultado de ${nombre}: ${etiqueta}.`;
+}
 
 const sinError = (errores, campo) => {
   if (!(campo in errores)) return errores;
@@ -50,6 +67,11 @@ const sinError = (errores, campo) => {
 // Preguntas del anexo (paso E11): `cuestionario` es la lista que manda el
 // backend. Las respuestas solo viajan en el `PUT` si se tocaron: si no, el
 // cuerpo es el de siempre y el backend las deja como estaban.
+//
+// 2026-12-14: `guardarFicha` guarda todo lo de la ficha con un solo botón (los
+// datos, la entrevista y el resultado). Antes el resultado tenía su propio
+// botón, y cada uno borraba sin aviso lo que el otro no había guardado. Ver
+// "Un solo botón para guardar" en docs/funcionalidades/ENTREVISTA_ADMISION.md.
 const SIN_PREGUNTAS = Object.freeze([]);
 
 export default function useComandosAdmision({
@@ -68,20 +90,24 @@ export default function useComandosAdmision({
   const [erroresResultado, setErroresResultado] = useState({});
   const [cargandoFicha, setCargandoFicha] = useState(false);
   const [guardando, setGuardando] = useState(false);
-  const [guardandoResultado, setGuardandoResultado] = useState(false);
   const [borrando, setBorrando] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [error, setError] = useState("");
   const fichaRef = useRef(null);
 
-  const mostrarAdmision = useCallback((detalle) => {
+  // Pinta la admisión tal como está guardada. Con `conservarResultado`, el
+  // resultado que se está eligiendo sigue en pantalla (cuando se guardó la
+  // entrevista pero no el resultado).
+  const mostrarAdmision = useCallback((detalle, { conservarResultado = false } = {}) => {
     setAdmision(detalle);
     setFormulario(formularioDesdeAdmision(detalle));
-    setResultado(resultadoDesdeAdmision(detalle));
+    if (!conservarResultado) {
+      setResultado(resultadoDesdeAdmision(detalle));
+      setErroresResultado({});
+    }
     setRespuestas(respuestasDesdeAdmision(detalle));
     setRespuestasCambiadas(false);
     setErrores({});
-    setErroresResultado({});
     setErroresCuestionario({});
   }, []);
 
@@ -151,15 +177,32 @@ export default function useComandosAdmision({
     setErroresResultado((actuales) => sinError(actuales, campo));
   }, []);
 
-  // Paso E12: lo impreso debe ser igual a lo guardado. Hay cambios si se tocó
-  // una respuesta del anexo o un dato del aspirante o de la entrevista (el
-  // resultado se guarda aparte y no se imprime).
-  const hayCambiosSinGuardar = useMemo(() => {
-    if (!admision) return false;
-    if (respuestasCambiadas) return true;
-    const guardado = formularioDesdeAdmision(admision);
-    return Object.keys(guardado).some((campo) => guardado[campo] !== formulario[campo]);
-  }, [admision, formulario, respuestasCambiadas]);
+  // Lo que está escrito y no se ha guardado. Lo usan el texto junto al botón
+  // de guardar, los avisos de la pantalla antes de perderlo, Imprimir (paso
+  // E12: lo impreso debe ser igual a lo guardado) y Matricular. Desde el
+  // 2026-12-14 también cuenta el resultado, y un aspirante nuevo a medio
+  // escribir.
+  const cambios = useMemo(() => {
+    if (modo === "nuevo") {
+      return aspiranteNuevoTieneDatos(formulario) ? { ficha: true, resultado: false } : SIN_CAMBIOS;
+    }
+    if (!admision) return SIN_CAMBIOS;
+    return cambiosDeLaFicha({ admision, formulario, resultado, respuestasCambiadas });
+  }, [admision, formulario, modo, resultado, respuestasCambiadas]);
+  const hayCambiosSinGuardar = cambios.ficha || cambios.resultado;
+
+  // Recargar o cerrar la pestaña con cambios sin guardar hace que el navegador
+  // pregunte (2026-12-14). Salir por el menú no se puede frenar: la app usa
+  // BrowserRouter, sin useBlocker. Los demás avisos los pone la pantalla.
+  useEffect(() => {
+    if (!hayCambiosSinGuardar) return undefined;
+    const alSalir = (evento) => {
+      evento.preventDefault();
+      evento.returnValue = "";
+    };
+    window.addEventListener("beforeunload", alSalir);
+    return () => window.removeEventListener("beforeunload", alSalir);
+  }, [hayCambiosSinGuardar]);
 
   // `accion`: "elegir", "marcar", "aparte" o "escribir" (ver `aplicarCambio`).
   const cambiarRespuesta = useCallback((pregunta, accion, valor) => {
@@ -192,12 +235,20 @@ export default function useComandosAdmision({
     }
   };
 
+  // Un solo botón guarda la ficha (2026-12-14): primero los datos y la
+  // entrevista (`PUT /admisiones/{id}`) y después el resultado (`PUT
+  // /admisiones/{id}/resultado`), solo lo que cambió. Se valida todo antes de
+  // enviar nada. Si la entrevista falla, el resultado no se manda y todo queda
+  // en pantalla; si se guarda la entrevista y falla el resultado, se dice así
+  // y el resultado elegido sigue en pantalla para volver a intentarlo.
+  // Devuelve `{ estado }`: también "sin_cambios" si no había nada que enviar.
   const guardarFicha = async () => {
     if (!admision) return { estado: "validacion" };
     limpiarAvisos();
     const encontrados = validarAspirante(formulario);
     setErrores(encontrados);
-    if (Object.keys(encontrados).length > 0) return { estado: "validacion" };
+    const enResultado = validarResultado(resultado);
+    setErroresResultado(enResultado);
 
     // Sin la lista no hay cómo armar el bloque: no se manda, para no borrar
     // las respuestas guardadas con uno vacío.
@@ -207,51 +258,70 @@ export default function useComandosAdmision({
     const primerError = Object.values(enCuestionario)[0];
     // La pregunta puede estar en una sección cerrada: el aviso de arriba
     // dice cuál es.
-    if (primerError) {
-      setError(primerError);
+    if (primerError) setError(primerError);
+    if (
+      Object.keys(encontrados).length > 0 ||
+      Object.keys(enResultado).length > 0 ||
+      primerError
+    ) {
       return { estado: "validacion" };
     }
 
-    const cuerpo = construirCuerpoAdmision(formulario);
-    if (mandarRespuestas) cuerpo.cuestionario = construirCuestionario(respuestas, cuestionario);
+    const porGuardar = cambiosDeLaFicha({
+      admision,
+      formulario,
+      resultado,
+      respuestasCambiadas: mandarRespuestas,
+    });
+    if (!porGuardar.ficha && !porGuardar.resultado) {
+      setMensaje("No hay cambios por guardar.");
+      return { estado: "sin_cambios" };
+    }
 
     setGuardando(true);
     try {
-      const detalle = await actualizarAdmision(admision.id, cuerpo);
+      let detalle = admision;
+      if (porGuardar.ficha) {
+        const cuerpo = construirCuerpoAdmision(formulario);
+        if (mandarRespuestas) cuerpo.cuestionario = construirCuestionario(respuestas, cuestionario);
+        try {
+          detalle = await actualizarAdmision(admision.id, cuerpo);
+        } catch (fallo) {
+          setError(mensajeDeErrorAdmision(fallo, "No se pudieron guardar los datos."));
+          return { estado: "error" };
+        }
+      }
+
+      if (porGuardar.resultado) {
+        try {
+          detalle = await cambiarResultadoAdmision(admision.id, construirCuerpoResultado(resultado));
+        } catch (fallo) {
+          const motivo = mensajeDeErrorAdmision(fallo, "No se pudo guardar el resultado.");
+          if (!porGuardar.ficha) {
+            setError(motivo);
+            return { estado: "error" };
+          }
+          // La entrevista sí quedó guardada: se pinta como guardada, y el
+          // resultado elegido sigue en pantalla.
+          mostrarAdmision(detalle, { conservarResultado: true });
+          setError(
+            `Se guardó la entrevista, pero no el resultado: ${conPunto(motivo)} ` +
+              "Vuelve a oprimir «Guardar entrevista y resultado».",
+          );
+          void recargar();
+          return { estado: "error" };
+        }
+      }
+
       mostrarAdmision(detalle);
-      setMensaje(`Se guardaron los datos y la entrevista de ${nombreDe(detalle)}.`);
+      setMensaje(
+        mensajeDeGuardado(detalle, { datos: porGuardar.ficha, resultado: porGuardar.resultado }),
+      );
+      // Una sola recarga de la lista, aunque hayan sido dos guardados.
       void recargar();
       return { estado: "exito" };
-    } catch (fallo) {
-      setError(mensajeDeErrorAdmision(fallo, "No se pudieron guardar los datos."));
-      return { estado: "error" };
     } finally {
       setGuardando(false);
-    }
-  };
-
-  const guardarResultado = async () => {
-    if (!admision) return { estado: "validacion" };
-    limpiarAvisos();
-    const encontrados = validarResultado(resultado);
-    setErroresResultado(encontrados);
-    if (Object.keys(encontrados).length > 0) return { estado: "validacion" };
-
-    setGuardandoResultado(true);
-    try {
-      const detalle = await cambiarResultadoAdmision(
-        admision.id,
-        construirCuerpoResultado(resultado),
-      );
-      mostrarAdmision(detalle);
-      setMensaje(`Resultado de ${nombreDe(detalle)}: ${etiquetaResultado(detalle.resultado)}.`);
-      void recargar();
-      return { estado: "exito" };
-    } catch (fallo) {
-      setError(mensajeDeErrorAdmision(fallo, "No se pudo guardar el resultado."));
-      return { estado: "error" };
-    } finally {
-      setGuardandoResultado(false);
     }
   };
 
@@ -315,7 +385,6 @@ export default function useComandosAdmision({
     erroresResultado,
     cargandoFicha,
     guardando,
-    guardandoResultado,
     borrando,
     mensaje,
     error,
@@ -327,7 +396,6 @@ export default function useComandosAdmision({
     cambiarRespuesta,
     registrar,
     guardarFicha,
-    guardarResultado,
     borrar,
     matricularConFicha,
     avisarError,

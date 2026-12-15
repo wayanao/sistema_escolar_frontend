@@ -28,12 +28,11 @@ function pintar(cambios = {}, props = {}) {
     resultado: resultadoDesdeAdmision(admision),
     erroresResultado: {},
     guardando: false,
-    guardandoResultado: false,
+    hayCambiosSinGuardar: false,
     borrando: false,
     onCambiar: vi.fn(),
     onGuardar: vi.fn((event) => event?.preventDefault?.()),
     onCambiarResultado: vi.fn(),
-    onGuardarResultado: vi.fn(),
     onBorrar: vi.fn(),
     onCerrar: vi.fn(),
     onMatricular: vi.fn(),
@@ -57,17 +56,38 @@ describe("FichaAdmisionView", () => {
     await user.type(screen.getByLabelText("Quién entrevistó"), "R");
     expect(props.onCambiar).toHaveBeenCalledWith("entrevistador", "R");
 
-    await user.click(screen.getByRole("button", { name: "Guardar datos y entrevista" }));
-    expect(props.onGuardar).toHaveBeenCalledTimes(1);
-
     await user.click(screen.getByRole("radio", { name: "No aprobado" }));
     expect(props.onCambiarResultado).toHaveBeenCalledWith("resultado", "no_aprobado");
 
-    await user.click(screen.getByRole("button", { name: "Guardar resultado" }));
-    expect(props.onGuardarResultado).toHaveBeenCalledTimes(1);
+    // 2026-12-14: un solo botón guarda todo; ya no hay uno para el resultado.
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
+    expect(props.onGuardar).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Guardar resultado" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Guardar datos y entrevista" }),
+    ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Borrar aspirante" }));
     expect(props.onBorrar).toHaveBeenCalledTimes(1);
+  });
+
+  it("el botón para guardar va al final, después del resultado", () => {
+    pintar();
+
+    const resultado = screen.getByRole("group", { name: "Resultado de la entrevista" });
+    const guardar = screen.getByRole("button", { name: "Guardar entrevista y resultado" });
+
+    expect(resultado.compareDocumentPosition(guardar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("dice junto al botón si hay cambios sin guardar", () => {
+    pintar({}, { hayCambiosSinGuardar: true });
+    expect(screen.getByText("Tienes cambios sin guardar")).toBeInTheDocument();
+  });
+
+  it("sin cambios no dice nada", () => {
+    pintar();
+    expect(screen.queryByText("Tienes cambios sin guardar")).not.toBeInTheDocument();
   });
 
   it("pide un motivo objetivo para no aprobar y muestra el error", () => {
@@ -85,8 +105,9 @@ describe("FichaAdmisionView", () => {
     expect(screen.getByText("Matriculado. Esta admisión es de solo consulta.")).toBeInTheDocument();
     expect(screen.getByLabelText("Nombre *")).toBeDisabled();
     expect(screen.getByRole("radio", { name: "Aprobado" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Guardar datos y entrevista" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Guardar resultado" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Guardar entrevista y resultado" }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Borrar aspirante" })).not.toBeInTheDocument();
   });
 
@@ -112,11 +133,12 @@ describe("FichaAdmisionView", () => {
   });
 
   it("mientras guarda, los botones lo dicen", () => {
-    pintar({}, { guardando: true, guardandoResultado: true, borrando: true });
+    pintar({}, { guardando: true, borrando: true, hayCambiosSinGuardar: true });
 
     expect(screen.getByRole("button", { name: "Guardando..." })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Guardando resultado..." })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Borrando..." })).toBeDisabled();
+    // Mientras guarda no se repite "cambios sin guardar".
+    expect(screen.queryByText("Tienes cambios sin guardar")).not.toBeInTheDocument();
   });
 });
 

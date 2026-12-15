@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import EncabezadoAdmisionesView, {
   SinAnioEnPreparacionView,
@@ -11,6 +12,7 @@ import MatricularAdmisionView from "../components/admisiones/MatricularAdmisionV
 import NuevoAspiranteView from "../components/admisiones/NuevoAspiranteView";
 import SpinnerView from "../components/anioLectivo/SpinnerView";
 import FormularioEstudianteAdmin from "../components/estudiantesObservador/admin/FormularioEstudianteAdmin";
+import { MORADO_BOTON } from "../constants/colores";
 import useComandosAdmision from "../hooks/admisiones/useComandosAdmision";
 import useConsultasAdmisiones from "../hooks/admisiones/useConsultasAdmisiones";
 import useUsoEntrevistaAdmision from "../hooks/admisiones/useUsoEntrevistaAdmision";
@@ -30,7 +32,13 @@ import { ESTADO_PREPARACION } from "../utils/anioLectivo";
 // Estudiantes, como "Editar datos" en Años lectivos: al guardar, en vez de
 // crear un estudiante, matricula desde la admisión. Confirmar antes de borrar
 // y los avisos de la ficha son trabajo de la pantalla.
+//
+// 2026-12-14: un solo botón guarda la ficha, y antes de perder lo escrito la
+// pantalla pregunta (Cerrar, Abrir otro, Nuevo aspirante, "← Años lectivos")
+// o lo impide (Matricular, Imprimir). Ver "Un solo botón para guardar" en
+// docs/funcionalidades/ENTREVISTA_ADMISION.md.
 function AdmisionesAdmin() {
+  const navigate = useNavigate();
   const { anios, cargando: cargandoAnios } = useAnioLectivo();
   const anioPreparacion = useMemo(
     () => anios.find((anio) => anio.estado === ESTADO_PREPARACION) ?? null,
@@ -59,21 +67,58 @@ function AdmisionesAdmin() {
   if (!anioPreparacion) return <SinAnioEnPreparacionView cargando={cargandoAnios} />;
   if (usaEntrevista === false) return <SinEntrevistaView />;
 
+  // 2026-12-14: con algo escrito sin guardar, pregunta antes de perderlo. El
+  // botón lleno es quedarse, como en Planilla y Boletín. `siHace` dice qué
+  // iba a pasar: "Si cierras", "Si abres otro aspirante"...
+  const confirmarSalir = async (siHace) => {
+    if (!comandos.hayCambiosSinGuardar) return true;
+    const deQuien = comandos.admision
+      ? `de ${comandos.admision.nombre} ${comandos.admision.apellido}`
+      : "del aspirante nuevo";
+    const respuesta = await Swal.fire({
+      icon: "warning",
+      title: "Tienes cambios sin guardar",
+      text: `${siHace}, se pierde lo que escribiste ${deQuien}.`,
+      showCancelButton: true,
+      confirmButtonText: "Salir sin guardar",
+      cancelButtonText: "Seguir aquí",
+      confirmButtonColor: "#64748b",
+      cancelButtonColor: MORADO_BOTON,
+      reverseButtons: true,
+      focusCancel: true,
+    });
+    return Boolean(respuesta?.isConfirmed);
+  };
+
   // Cambiar de aspirante cierra la ficha del estudiante que estuviera abierta.
-  const abrirFicha = (admisionId) => {
+  const abrirFicha = async (admisionId) => {
+    if (!(await confirmarSalir("Si abres otro aspirante"))) return;
     fichaEstudiante.cancelarFormulario();
     setImprimiendo(false);
     void comandos.abrirFicha(admisionId);
   };
-  const abrirNuevo = () => {
+  const abrirNuevo = async () => {
+    if (!(await confirmarSalir("Si empiezas un aspirante nuevo"))) return;
     fichaEstudiante.cancelarFormulario();
     setImprimiendo(false);
     comandos.abrirNuevo();
   };
-  const cerrar = () => {
+  const cerrar = async () => {
+    if (!(await confirmarSalir("Si cierras"))) return;
     fichaEstudiante.cancelarFormulario();
     setImprimiendo(false);
     comandos.cerrar();
+  };
+
+  // "← Años lectivos": sin cambios, el enlace navega solo. Con cambios, se
+  // frena el enlace y se navega solo si acepta salir sin guardar. (El menú
+  // lateral no se puede frenar: la app usa BrowserRouter, sin useBlocker.)
+  const salirDeAdmisiones = (evento) => {
+    if (!comandos.hayCambiosSinGuardar) return;
+    evento.preventDefault();
+    void confirmarSalir("Si sales de Admisiones").then((salir) => {
+      if (salir) navigate("/admin/anios-lectivos");
+    });
   };
 
   // Lo que firma la familia debe ser igual a lo guardado.
@@ -88,6 +133,14 @@ function AdmisionesAdmin() {
   };
 
   const abrirMatricula = async () => {
+    // 2026-12-14: al matricular, la admisión queda solo para consultar: lo
+    // escrito sin guardar ya no se podría guardar nunca.
+    if (comandos.hayCambiosSinGuardar) {
+      comandos.avisarError(
+        "Guarda los cambios antes de matricular: después la admisión queda solo para consultar.",
+      );
+      return;
+    }
     const { admision } = comandos;
     setAbriendoMatricula(true);
     const respuesta = await fichaEstudiante.abrirConDatos(datosParaMatricular(admision), {
@@ -147,7 +200,7 @@ function AdmisionesAdmin() {
         guardando={comandos.guardando}
         onCambiar={comandos.cambiarCampo}
         onRegistrar={registrar}
-        onCancelar={cerrar}
+        onCancelar={() => void cerrar()}
       />
     );
   } else if (comandos.modo === "ficha" && comandos.admision && fichaEstudiante.showForm) {
@@ -182,14 +235,13 @@ function AdmisionesAdmin() {
         resultado={comandos.resultado}
         erroresResultado={comandos.erroresResultado}
         guardando={comandos.guardando}
-        guardandoResultado={comandos.guardandoResultado}
+        hayCambiosSinGuardar={comandos.hayCambiosSinGuardar}
         borrando={comandos.borrando}
         onCambiar={comandos.cambiarCampo}
         onGuardar={guardarFicha}
         onCambiarResultado={comandos.cambiarResultado}
-        onGuardarResultado={() => void comandos.guardarResultado()}
         onBorrar={() => void borrar()}
-        onCerrar={cerrar}
+        onCerrar={() => void cerrar()}
         onMatricular={() => void abrirMatricula()}
         abriendoMatricula={abriendoMatricula}
         cuestionario={consultas.cuestionario}
@@ -213,6 +265,7 @@ function AdmisionesAdmin() {
         anio={anioPreparacion.anio}
         mensaje={comandos.mensaje}
         error={comandos.error || consultas.error}
+        onSalir={salirDeAdmisiones}
       />
       {/* En móvil, lo abierto va primero; en pantalla ancha, a la derecha. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
@@ -226,8 +279,8 @@ function AdmisionesAdmin() {
           admisiones={consultas.visibles}
           cargando={consultas.cargando}
           seleccionadaId={comandos.admision?.id ?? null}
-          onNuevo={abrirNuevo}
-          onAbrir={abrirFicha}
+          onNuevo={() => void abrirNuevo()}
+          onAbrir={(admisionId) => void abrirFicha(admisionId)}
         />
       </div>
       {imprimiendo && comandos.admision && (

@@ -1525,6 +1525,11 @@ Entrevista de admisión, paso E4 (2026-10-13). Ver
   `FormularioEntrevistaView.jsx`, `ResultadoAdmisionView.jsx` (pide motivo
   para "No aprobado" y recuerda la regla de no discriminación) y
   `CamposAdmision.jsx` (etiqueta, campo y error enlazados).
+- Desde el 2026-12-14, la ficha tiene **un solo botón** al final, "Guardar
+  entrevista y resultado", y a su lado "Tienes cambios sin guardar" si
+  `hayCambiosSinGuardar`. `ResultadoAdmisionView` ya no tiene botón propio y
+  va dentro del mismo formulario. `EncabezadoAdmisionesView` recibe `onSalir`
+  para el regreso a Años lectivos (la página pregunta si hay cambios).
 - En móvil todo va en una columna, con lo abierto primero y botones a ancho
   completo; en pantalla ancha, la lista a la izquierda y lo abierto a la
   derecha.

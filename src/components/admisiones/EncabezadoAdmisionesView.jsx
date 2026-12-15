@@ -5,11 +5,13 @@ const enlaceVolver =
   "text-sm font-semibold text-purple-700 hover:text-purple-900";
 
 // Título, avisos y regreso a Años lectivos de la página de admisiones.
-export default function EncabezadoAdmisionesView({ anio, mensaje, error }) {
+// `onSalir` (2026-12-14) recibe el clic del regreso: la página pregunta antes
+// si hay cambios sin guardar.
+export default function EncabezadoAdmisionesView({ anio, mensaje, error, onSalir }) {
   return (
     <>
       <header>
-        <Link to="/admin/anios-lectivos" className={enlaceVolver}>
+        <Link to="/admin/anios-lectivos" onClick={onSalir} className={enlaceVolver}>
           ← Años lectivos
         </Link>
         <h1 className="mt-2 text-2xl font-bold text-gray-900 sm:text-3xl">Admisiones {anio}</h1>

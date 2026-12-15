@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
@@ -247,7 +247,7 @@ describe("AdmisionesAdmin", () => {
 
     await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
     await user.type(await screen.findByLabelText("Quién entrevistó"), "Psicóloga Ruiz");
-    await user.click(screen.getByRole("button", { name: "Guardar datos y entrevista" }));
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     expect(mocks.actualizarAdmision).toHaveBeenCalledWith(
       7,
@@ -256,6 +256,8 @@ describe("AdmisionesAdmin", () => {
     expect(
       await screen.findByText("Se guardaron los datos y la entrevista de Lina Díaz."),
     ).toBeInTheDocument();
+    // El resultado no cambió: no viaja.
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
   });
 
   it("no aprobar pide el motivo antes de enviar", async () => {
@@ -269,13 +271,13 @@ describe("AdmisionesAdmin", () => {
     await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
 
     await user.click(await screen.findByRole("radio", { name: "No aprobado" }));
-    await user.click(screen.getByRole("button", { name: "Guardar resultado" }));
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
     expect(screen.getByText('Para marcar "No aprobado" escribe el motivo.')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText("Motivo de la decisión"), "Cupo lleno");
-    await user.click(screen.getByRole("button", { name: "Guardar resultado" }));
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     expect(mocks.cambiarResultadoAdmision).toHaveBeenCalledWith(7, {
       resultado: "no_aprobado",
@@ -311,7 +313,10 @@ describe("AdmisionesAdmin", () => {
     pintar();
     await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
 
-    await user.click(await screen.findByRole("button", { name: "Guardar datos y entrevista" }));
+    // Ajustada a propósito el 2026-12-14: sin cambios ya no se llama al
+    // backend, así que primero se escribe algo.
+    await user.type(await screen.findByLabelText("Quién entrevistó"), "R");
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "El año lectivo 2027 no está en preparación.",
@@ -460,6 +465,8 @@ describe("preguntas del anexo (paso E11)", () => {
     expect(mocks.obtenerCuestionarioAdmision).toHaveBeenCalledTimes(1);
   });
 
+  // Ajustada a propósito el 2026-12-14: sin ningún cambio ya no se llama al
+  // backend; aquí cambia la entrevista y las preguntas no se tocan.
   it("guardar sin tocar las preguntas manda el cuerpo de siempre", async () => {
     const user = userEvent.setup();
     mocks.actualizarAdmision.mockResolvedValue(DETALLE);
@@ -467,7 +474,8 @@ describe("preguntas del anexo (paso E11)", () => {
 
     await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
     await screen.findByRole("button", { name: /^Salud/ });
-    await user.click(screen.getByRole("button", { name: "Guardar datos y entrevista" }));
+    await user.type(screen.getByLabelText("Quién entrevistó"), "R");
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     const [, cuerpo] = mocks.actualizarAdmision.mock.calls[0];
     expect("cuestionario" in cuerpo).toBe(false);
@@ -486,7 +494,7 @@ describe("preguntas del anexo (paso E11)", () => {
     const pregunta = screen.getByRole("group", { name: "18. ¿Usa pañal desechable?" });
     await user.click(within(pregunta).getByRole("radio", { name: "No" }));
     expect(within(pregunta).getByRole("radio", { name: "No" })).toBeChecked();
-    await user.click(screen.getByRole("button", { name: "Guardar datos y entrevista" }));
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     expect(mocks.actualizarAdmision).toHaveBeenCalledWith(
       7,
@@ -510,7 +518,9 @@ describe("preguntas del anexo (paso E11)", () => {
     expect(
       await screen.findByText(/No se pudieron cargar las preguntas del anexo/),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Guardar datos y entrevista" }));
+    // Ajustada a propósito el 2026-12-14: sin cambios no se llama al backend.
+    await user.type(screen.getByLabelText("Quién entrevistó"), "R");
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
 
     const [, cuerpo] = mocks.actualizarAdmision.mock.calls[0];
     expect("cuestionario" in cuerpo).toBe(false);
@@ -553,5 +563,221 @@ describe("imprimir la entrevista (paso E12)", () => {
       ),
     ).toBeInTheDocument();
     expect(screen.queryByRole("heading", { name: "Entrevista de admisión" })).not.toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-14: un solo botón para guardar y avisos antes de perder lo escrito.
+// Antes, "Guardar resultado" borraba sin aviso la entrevista sin guardar (así
+// se perdieron entrevistas del colegio 2005). Ver "Un solo botón para
+// guardar" en docs/funcionalidades/ENTREVISTA_ADMISION.md.
+// ---------------------------------------------------------------------------
+
+const AVISO_SIN_GUARDAR = "Tienes cambios sin guardar";
+
+// La ventana de los avisos, si se abrió (la de borrar es otra).
+const avisosSinGuardar = () =>
+  mocks.swalFire.mock.calls.filter(([opciones]) => opciones?.title === AVISO_SIN_GUARDAR);
+
+async function abrirYEscribir(user) {
+  await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
+  await user.type(await screen.findByLabelText("Quién entrevistó"), "Psicóloga Ruiz");
+}
+
+describe("un solo botón para guardar (2026-12-14)", () => {
+  it("escribe la entrevista, aprueba y guarda todo junto: no se pierde nada", async () => {
+    const user = userEvent.setup();
+    const conEntrevista = { ...DETALLE, entrevistador: "Psicóloga Ruiz" };
+    mocks.actualizarAdmision.mockResolvedValue(conEntrevista);
+    mocks.cambiarResultadoAdmision.mockResolvedValue({ ...conEntrevista, resultado: "aprobado" });
+    pintar();
+
+    await abrirYEscribir(user);
+    expect(screen.getByText(AVISO_SIN_GUARDAR)).toBeInTheDocument();
+    await user.click(screen.getByRole("radio", { name: "Aprobado" }));
+    await user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
+
+    expect(
+      await screen.findByText(
+        "Se guardaron los datos y la entrevista de Lina Díaz. Resultado: Aprobado.",
+      ),
+    ).toBeInTheDocument();
+    expect(mocks.actualizarAdmision).toHaveBeenCalledWith(
+      7,
+      expect.objectContaining({ entrevistador: "Psicóloga Ruiz" }),
+    );
+    expect(mocks.cambiarResultadoAdmision).toHaveBeenCalledWith(7, {
+      resultado: "aprobado",
+      motivo_resultado: null,
+    });
+    expect(screen.getByLabelText("Quién entrevistó")).toHaveValue("Psicóloga Ruiz");
+    expect(screen.getByRole("radio", { name: "Aprobado" })).toBeChecked();
+    expect(screen.queryByText(AVISO_SIN_GUARDAR)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Guardar resultado" })).not.toBeInTheDocument();
+  });
+});
+
+describe("avisos antes de perder lo escrito (2026-12-14)", () => {
+  it("Cerrar con cambios pregunta; «Seguir aquí» deja todo como estaba", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await abrirYEscribir(user);
+
+    mocks.swalFire.mockResolvedValueOnce({ isConfirmed: false });
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+
+    expect(avisosSinGuardar()).toHaveLength(1);
+    expect(avisosSinGuardar()[0][0]).toMatchObject({
+      text: "Si cierras, se pierde lo que escribiste de Lina Díaz.",
+      confirmButtonText: "Salir sin guardar",
+      cancelButtonText: "Seguir aquí",
+      focusCancel: true,
+    });
+    expect(screen.getByLabelText("Quién entrevistó")).toHaveValue("Psicóloga Ruiz");
+
+    // Esta vez sí acepta salir sin guardar.
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Quién entrevistó")).not.toBeInTheDocument(),
+    );
+  });
+
+  it("sin cambios, Cerrar no pregunta", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
+    await screen.findByLabelText("Quién entrevistó");
+
+    await user.click(screen.getByRole("button", { name: "Cerrar" }));
+
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Quién entrevistó")).not.toBeInTheDocument(),
+    );
+    expect(avisosSinGuardar()).toHaveLength(0);
+  });
+
+  it("abrir otro aspirante con cambios pregunta antes", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await abrirYEscribir(user);
+
+    mocks.swalFire.mockResolvedValueOnce({ isConfirmed: false });
+    await user.click(screen.getByRole("button", { name: "Abrir Juan Ríos" }));
+
+    expect(avisosSinGuardar()[0][0].text).toBe(
+      "Si abres otro aspirante, se pierde lo que escribiste de Lina Díaz.",
+    );
+    expect(mocks.obtenerAdmision).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Quién entrevistó")).toHaveValue("Psicóloga Ruiz");
+  });
+
+  it("«Nuevo aspirante» con cambios pregunta antes", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await abrirYEscribir(user);
+
+    mocks.swalFire.mockResolvedValueOnce({ isConfirmed: false });
+    await user.click(screen.getByRole("button", { name: "Nuevo aspirante" }));
+
+    expect(avisosSinGuardar()[0][0].text).toBe(
+      "Si empiezas un aspirante nuevo, se pierde lo que escribiste de Lina Díaz.",
+    );
+    expect(screen.queryByRole("button", { name: "Registrar aspirante" })).not.toBeInTheDocument();
+  });
+
+  it("un aspirante nuevo a medio escribir: Cancelar pregunta antes", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await user.click(await screen.findByRole("button", { name: "Nuevo aspirante" }));
+    await user.type(screen.getByLabelText("Nombre *"), "Ana");
+
+    mocks.swalFire.mockResolvedValueOnce({ isConfirmed: false });
+    await user.click(screen.getByRole("button", { name: "Cancelar" }));
+
+    expect(avisosSinGuardar()[0][0].text).toBe(
+      "Si cierras, se pierde lo que escribiste del aspirante nuevo.",
+    );
+    expect(screen.getByLabelText("Nombre *")).toHaveValue("Ana");
+  });
+
+  it("«← Años lectivos» con cambios pregunta; si acepta, sale", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/admin/anios-lectivos/admisiones"]}>
+        <Routes>
+          <Route path="/admin/anios-lectivos/admisiones" element={<AdmisionesAdmin />} />
+          <Route path="/admin/anios-lectivos" element={<h1>Página de Años lectivos</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await abrirYEscribir(user);
+
+    mocks.swalFire.mockResolvedValueOnce({ isConfirmed: false });
+    await user.click(screen.getByRole("link", { name: "← Años lectivos" }));
+
+    expect(avisosSinGuardar()[0][0].text).toBe(
+      "Si sales de Admisiones, se pierde lo que escribiste de Lina Díaz.",
+    );
+    expect(screen.getByRole("heading", { name: "Admisiones 2027" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "← Años lectivos" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Página de Años lectivos" }),
+    ).toBeInTheDocument();
+  });
+
+  it("«← Años lectivos» sin cambios va directo, sin preguntar", async () => {
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/admin/anios-lectivos/admisiones"]}>
+        <Routes>
+          <Route path="/admin/anios-lectivos/admisiones" element={<AdmisionesAdmin />} />
+          <Route path="/admin/anios-lectivos" element={<h1>Página de Años lectivos</h1>} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    await screen.findByRole("listitem", { name: "Lina Díaz" });
+
+    await user.click(screen.getByRole("link", { name: "← Años lectivos" }));
+
+    expect(
+      await screen.findByRole("heading", { name: "Página de Años lectivos" }),
+    ).toBeInTheDocument();
+    expect(avisosSinGuardar()).toHaveLength(0);
+  });
+
+  it("Matricular con cambios sin guardar no abre la ficha del estudiante: pide guardar", async () => {
+    const user = userEvent.setup();
+    mocks.obtenerAdmision.mockResolvedValue(APROBADO);
+    pintar();
+    await abrirYEscribir(user);
+
+    await user.click(screen.getByRole("button", { name: "Matricular" }));
+
+    expect(
+      await screen.findByText(
+        "Guarda los cambios antes de matricular: después la admisión queda solo para consultar.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "Matricular a Lina Díaz en 2027" }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Quién entrevistó")).toHaveValue("Psicóloga Ruiz");
+  });
+
+  it("imprimir con un resultado elegido sin guardar también pide guardar", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
+
+    await user.click(await screen.findByRole("radio", { name: "Aprobado" }));
+    await user.click(screen.getByRole("button", { name: "Imprimir entrevista" }));
+
+    expect(
+      await screen.findByText(
+        "Guarda los cambios antes de imprimir: lo que se firma debe ser igual a lo guardado.",
+      ),
+    ).toBeInTheDocument();
   });
 });

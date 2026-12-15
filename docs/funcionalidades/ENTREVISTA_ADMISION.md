@@ -25,7 +25,9 @@
   `docs/funcionalidades/ANIO_LECTIVO.md`.
 - Depende de: los pasos E1 a E3 del backend (migración y rutas) en
   producción antes de usar las pantallas allá.
-- Última actualización: 2026-10-20.
+- **2026-12-14: un solo botón para guardar la ficha del aspirante** (ver la
+  sección con ese nombre), hecho sin commit. Solo frontend.
+- Última actualización: 2026-12-14.
 
 ## Objetivo
 
@@ -715,8 +717,152 @@ entrevista, como siempre. Antes de descartarlo, el usuario preguntó por usar
 la misma tabla `admisiones` con el interruptor; se le recomendó, si se
 retoma, hacerlo después de la matrícula (enero).
 
+## Un solo botón para guardar (2026-12-14)
+
+### Qué se encontró
+
+El usuario preguntó dónde ver el historial de las entrevistas del colegio
+2005. En la base (consulta de solo lectura, solo conteos y fechas, sin datos
+personales): 2027 en preparación y 6 aspirantes, pero solo 1 con la
+entrevista llena; 3 aprobados sin entrevista, uno de ellos ya matriculado.
+Las horas encajan con una trampa de la ficha: el 9 de diciembre un aspirante
+se registró y se aprobó 33 minutos después, y lo último guardado fue el
+resultado; el siguiente, el mismo día, sí tiene la entrevista. No se puede
+asegurar: lo que no se guarda no deja rastro.
+
+La trampa: la ficha tenía dos botones morados iguales, "Guardar datos y
+entrevista" y "Guardar resultado", y cada guardado volvía a pintar la ficha
+con lo que respondía el backend (`mostrarAdmision`). Una prueba temporal (ya
+borrada) lo confirmó en cuatro casos:
+
+1. Escribir la entrevista y oprimir "Guardar resultado": la entrevista se
+   borraba, y salía el mensaje verde del resultado como si todo estuviera bien.
+2. Elegir "Aprobado" y oprimir "Guardar datos y entrevista": volvía a
+   "Pendiente".
+3. Escribir la entrevista y oprimir "Matricular": se perdía para siempre,
+   porque la admisión matriculada queda de solo consulta.
+4. Cerrar, Abrir otro aspirante o Nuevo aspirante: se perdía sin preguntar.
+
+### Qué cambió
+
+Pedido por el usuario ("investiga bien antes de ejecutar"), investigado y
+autorizado ("si, hazlo") tal como se le describió. Solo frontend; el backend
+no cambia.
+
+- **Un solo botón** al final de la ficha, después del resultado: **"Guardar
+  entrevista y resultado"** (más grande: es la acción principal). El
+  resultado ya no tiene botón y va dentro del mismo formulario.
+- **Valida todo antes de enviar nada**: el aspirante, las preguntas del anexo
+  y el motivo de "No aprobado".
+- **Manda solo lo que cambió**, en este orden: `PUT /admisiones/{id}` (datos,
+  entrevista y, si se tocaron, las respuestas) y después `PUT
+  /admisiones/{id}/resultado`. El resultado no se reenvía si no cambió: el
+  backend pone `decidido_en` cada vez que se guarda uno que no es
+  "pendiente", así que reenviarlo movería la fecha de la decisión con solo
+  corregir un teléfono. Lo escrito se compara con lo guardado tal como
+  viajaría (`cambiosDeLaFicha` en `utils/admisiones/formularios.js`): un
+  espacio de más o una mayúscula que la página pone sola no cuentan.
+- **Errores**: si falla la entrevista, el resultado no se manda y todo queda
+  en pantalla. Si se guarda la entrevista y falla el resultado, dice "Se
+  guardó la entrevista, pero no el resultado: … Vuelve a oprimir «Guardar
+  entrevista y resultado»."; la entrevista se pinta como guardada, el
+  resultado elegido sigue en pantalla (`mostrarAdmision(detalle, {
+  conservarResultado: true })`) y la lista se recarga. Al volver a oprimir,
+  solo viaja el resultado.
+- **Sin cambios**: "No hay cambios por guardar." y ninguna petición
+  (`guardarFicha` devuelve `{ estado: "sin_cambios" }`).
+- **Junto al botón**, en naranja, "Tienes cambios sin guardar" (no mientras
+  guarda).
+- **Avisos antes de perder lo escrito** (`confirmarSalir` en
+  `AdmisionesAdmin.jsx`): Cerrar, Abrir otro aspirante, Nuevo aspirante y
+  "← Años lectivos" abren "Tienes cambios sin guardar" con "Seguir aquí"
+  (morado, con el foco) y "Salir sin guardar" (gris), como Planilla y
+  Boletín. También un aspirante nuevo a medio escribir ("…del aspirante
+  nuevo"). El texto dice qué pasaría: "Si cierras, se pierde lo que
+  escribiste de Lina Díaz."
+- **Matricular** con cambios sin guardar no abre la ficha del estudiante:
+  "Guarda los cambios antes de matricular: después la admisión queda solo
+  para consultar." **Imprimir** sigue pidiendo guardar primero, y ahora
+  también si solo cambió el resultado (una sola regla).
+- **Cerrar o recargar la pestaña** con cambios: el navegador pregunta
+  (`beforeunload` en `useComandosAdmision`, como en el boletín del profesor).
+- `hayCambiosSinGuardar` cuenta ahora también el resultado y el aspirante
+  nuevo a medio escribir (`aspiranteNuevoTieneDatos`).
+- Peticiones: guardar entrevista y resultado pasa de 4 a 3 (dos guardados y
+  una sola recarga de la lista); con una sola parte cambiada, 2, como antes.
+- `guardarResultado` y `guardandoResultado` salieron del hook; `guardarFicha`
+  guarda todo.
+
+### Lo que no cubre
+
+- **El menú lateral** no se puede frenar: la app usa `BrowserRouter`, sin
+  `useBlocker`. Pasar a un router de datos sería cambiar toda la app.
+- **Sin borrador en el navegador**, a propósito: la entrevista tiene datos de
+  salud y familia de menores, y quedarían en un computador compartido.
+- La ficha del estudiante que se abre al matricular (otro formulario, de
+  antes) sigue sin avisar si se abre otro aspirante con algo escrito en ella.
+- Si la sesión vence (4 horas) con cambios sin guardar, se pierden.
+- Lo que ya se perdió no se recupera; la admisión matriculada el 2026-12-14
+  queda sin entrevista (es de solo consulta).
+
+### Pruebas
+
+Escritas antes del código: **35 fallaban** con el código de antes (85 de
+esos archivos ya pasaban).
+
+- `formularios.test.js`: qué cambió (nada al abrir; la entrevista; espacios
+  y mayúsculas que no cuentan; respuestas; resultado y motivo; las dos
+  partes) y el aspirante nuevo a medio escribir.
+- `useComandosAdmision.test.js`: los dos guardados en orden y sin perder
+  nada; solo la entrevista no manda el resultado; sin cambios no llama al
+  backend; el motivo se pide antes de enviar nada; falla la entrevista; se
+  guarda la entrevista y falla el resultado, y el reintento manda solo el
+  resultado; el resultado y el aspirante nuevo cuentan como cambios; la
+  pregunta del navegador. **Ajustadas a propósito**: "no aprobado sin
+  motivo" y "guarda el resultado con su motivo" (ahora con `guardarFicha`, y
+  esta última comprueba que la entrevista no viaja) y "volver a guardar sin
+  tocar las preguntas" (guardar sin ningún cambio ya no llama al backend:
+  ahora cambia la entrevista y comprueba que las respuestas no viajan otra
+  vez).
+- `FichaAdmisionView.test.jsx`: un solo botón y ninguno de los viejos; el
+  botón después del resultado; "Tienes cambios sin guardar" sí y no.
+  **Ajustadas**: la del flujo completo, la de solo consulta y la de "mientras
+  guarda".
+- `AdmisionesAdmin.test.jsx`: escribir, aprobar y guardar todo junto; los
+  avisos de Cerrar (quedarse y salir), Abrir otro, Nuevo aspirante, el
+  aspirante nuevo a medio escribir y "← Años lectivos" (quedarse y salir);
+  sin cambios no pregunta; Matricular bloqueado; Imprimir con solo el
+  resultado cambiado. **Ajustadas a propósito**: las que oprimían los botones
+  viejos, y tres que guardaban sin ningún cambio ("muestra tal cual el
+  mensaje del backend", "guardar sin tocar las preguntas" y "si la lista de
+  preguntas no llega"): ahora escriben algo antes.
+
+Verificación: las 247 pruebas de admisiones y Años lectivos pasan;
+`pnpm run check:deploy` → **3840 pruebas en 439 archivos**, lint y build
+correctos, en una sola corrida; `git diff --check` limpio. **No se ha visto
+en un navegador.**
+
+### Siguiente
+
+- El usuario lo prueba **en local con el Colegio Demo** (nunca con
+  `tenant_2005`: el backend local escribe en la base real): escribir la
+  entrevista, elegir "Aprobado" y guardar con el único botón; volver a
+  abrirlo y ver que todo quedó; escribir algo y oprimir Cerrar, Abrir otro y
+  "← Años lectivos"; intentar Matricular con algo sin guardar. Después,
+  commit y push (no necesita backend).
+- **Paso 2, ofrecido y sin decidir**: que al guardar salga en el centro la
+  ventana común de "Guardando…" y éxito (`mostrarEspera`, la del resto de la
+  app), en vez del aviso verde de arriba, que no se ve desde el botón del
+  final.
+- También ofrecido y sin decidir: ver las admisiones de años pasados (hoy la
+  página solo muestra el año en preparación; el backend ya las lee de solo
+  consulta).
+
 ## Entrega para el siguiente chat
 
+- 2026-12-14: **un solo botón para guardar la ficha, sin commit** (ver "Un
+  solo botón para guardar"). Siguiente: prueba en local con el Colegio Demo,
+  commit y push del usuario. Sin backend.
 - 2026-10-20: **ajuste pedido por el usuario, sin commit**: Estudios
   anteriores y Familia de la entrevista en las secciones que se abren y se
   cierran, y sin el título "Preguntas del anexo" (ver "Ajuste del
