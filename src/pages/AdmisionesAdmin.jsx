@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 import EncabezadoAdmisionesView, {
@@ -21,6 +21,17 @@ import useFormularioEstudianteAdmin from "../hooks/estudiantesObservador/useForm
 import { datosParaMatricular } from "../utils/admisiones/formularios";
 import { ESTADO_PREPARACION } from "../utils/anioLectivo";
 
+// Lleva la pantalla hasta un elemento: suave, salvo que el sistema pida menos
+// movimiento (igual que Estudiantes, Pagos, Nómina, Préstamos y Egresos).
+function llevarALaVista(elemento, bloque) {
+  if (!elemento) return;
+  const reducirMovimiento = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  elemento.scrollIntoView?.({
+    behavior: reducirMovimiento ? "auto" : "smooth",
+    block: bloque,
+  });
+}
+
 // Raíz de composición de Admisiones (entrevista de admisión, pasos E4, E5,
 // E11 —las preguntas del anexo, cuya lista se pide una vez al abrir— y E12
 // —imprimir la entrevista, solo si no hay cambios sin guardar—).
@@ -35,8 +46,9 @@ import { ESTADO_PREPARACION } from "../utils/anioLectivo";
 //
 // 2026-12-14: un solo botón guarda la ficha, y antes de perder lo escrito la
 // pantalla pregunta (Cerrar, Abrir otro, Nuevo aspirante, "← Años lectivos")
-// o lo impide (Matricular, Imprimir). Ver "Un solo botón para guardar" en
-// docs/funcionalidades/ENTREVISTA_ADMISION.md.
+// o lo impide (Matricular, Imprimir). Después de guardar, registrar o
+// matricular, la pantalla va sola al aviso, o al primer campo que falta. Ver
+// "Un solo botón para guardar" en docs/funcionalidades/ENTREVISTA_ADMISION.md.
 function AdmisionesAdmin() {
   const navigate = useNavigate();
   const { anios, cargando: cargandoAnios } = useAnioLectivo();
@@ -63,6 +75,32 @@ function AdmisionesAdmin() {
   });
   const [abriendoMatricula, setAbriendoMatricula] = useState(false);
   const [imprimiendo, setImprimiendo] = useState(false);
+
+  // 2026-12-14, pedido del usuario: el botón de guardar queda abajo y los
+  // avisos arriba. Después de guardar, la pantalla va sola al aviso; si falta
+  // algo, al primer campo marcado y deja el cursor ahí (como hace el
+  // navegador con los campos obligatorios). Se cumple cuando ya está pintado.
+  const avisosRef = useRef(null);
+  const panelRef = useRef(null);
+  const [porMostrar, setPorMostrar] = useState(null);
+  useEffect(() => {
+    if (!porMostrar) return;
+    // En el centro: arriba queda la barra fija del menú y en el celular,
+    // abajo, la de los botones.
+    const campo = porMostrar.alCampo
+      ? panelRef.current?.querySelector('[aria-invalid="true"]')
+      : null;
+    if (campo) {
+      llevarALaVista(campo, "center");
+      campo.focus({ preventScroll: true });
+      return;
+    }
+    llevarALaVista(avisosRef.current, "center");
+  }, [porMostrar]);
+  // Sin campos marcados (la ficha del estudiante usa los del navegador), va
+  // al aviso.
+  const mostrarComoQuedo = ({ estado }) =>
+    setPorMostrar({ alCampo: estado === "validacion" });
 
   if (!anioPreparacion) return <SinAnioEnPreparacionView cargando={cargandoAnios} />;
   if (usaEntrevista === false) return <SinEntrevistaView />;
@@ -163,16 +201,17 @@ function AdmisionesAdmin() {
         "Completa los campos obligatorios de la ficha: nombre, apellidos y curso.",
       );
     }
+    mostrarComoQuedo(respuesta);
   };
 
-  const registrar = (evento) => {
+  const registrar = async (evento) => {
     evento.preventDefault();
-    void comandos.registrar();
+    mostrarComoQuedo(await comandos.registrar());
   };
 
-  const guardarFicha = (evento) => {
+  const guardarFicha = async (evento) => {
     evento.preventDefault();
-    void comandos.guardarFicha();
+    mostrarComoQuedo(await comandos.guardarFicha());
   };
 
   const borrar = async () => {
@@ -266,10 +305,15 @@ function AdmisionesAdmin() {
         mensaje={comandos.mensaje}
         error={comandos.error || consultas.error}
         onSalir={salirDeAdmisiones}
+        avisosRef={avisosRef}
       />
       {/* En móvil, lo abierto va primero; en pantalla ancha, a la derecha. */}
       <div className="grid gap-4 lg:grid-cols-2 lg:items-start">
-        {panel && <div className="min-w-0 lg:order-last">{panel}</div>}
+        {panel && (
+          <div ref={panelRef} className="min-w-0 lg:order-last">
+            {panel}
+          </div>
+        )}
         <ListaAdmisionesView
           anio={anioPreparacion.anio}
           editable={consultas.editable}

@@ -24,6 +24,10 @@
   Matricular e Imprimir piden guardar primero, y cerrar o recargar la pestaña
   hace que el navegador pregunte. El menú lateral no se puede frenar (la app
   usa `BrowserRouter`, sin `useBlocker`).
+- La pantalla va sola (pedido del usuario después de probarlo en local): al
+  guardar, registrar un aspirante o matricular, sube al aviso de arriba; si
+  falta algo, va al primer campo que falta y deja el cursor ahí. Lo pone en
+  el centro, para que no quede debajo de la barra fija del menú.
 - Peticiones: guardar entrevista y resultado pasa de 4 a 3 (una sola recarga
   de la lista). Sin cambios de backend.
 - Archivos: `utils/admisiones/formularios.js` (`cambiosDeLaFicha`,
@@ -33,7 +37,8 @@
   `docs/funcionalidades/ENTREVISTA_ADMISION.md`, "Un solo botón para guardar".
 - Pruebas: en `formularios.test.js`, `useComandosAdmision.test.js`,
   `FichaAdmisionView.test.jsx` y `AdmisionesAdmin.test.jsx`; antes del código
-  fallaban 35.
+  fallaban 35. La pantalla que va sola tiene 5 más en
+  `AdmisionesAdmin.test.jsx`, que fallan si se apaga el movimiento.
 
 ## 2026-12-10 - Certificado de aprobado: «Promovido(a) al grado»
 

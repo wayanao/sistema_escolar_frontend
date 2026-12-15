@@ -6,8 +6,9 @@ const enlaceVolver =
 
 // Título, avisos y regreso a Años lectivos de la página de admisiones.
 // `onSalir` (2026-12-14) recibe el clic del regreso: la página pregunta antes
-// si hay cambios sin guardar.
-export default function EncabezadoAdmisionesView({ anio, mensaje, error, onSalir }) {
+// si hay cambios sin guardar. `avisosRef` (2026-12-14) marca dónde están los
+// avisos, para que la página lleve la pantalla hasta ellos después de guardar.
+export default function EncabezadoAdmisionesView({ anio, mensaje, error, onSalir, avisosRef }) {
   return (
     <>
       <header>
@@ -21,20 +22,24 @@ export default function EncabezadoAdmisionesView({ anio, mensaje, error, onSalir
         </p>
       </header>
 
-      {error && (
-        <div
-          role="alert"
-          className="whitespace-pre-line rounded-lg border border-red-300 bg-red-50 p-3 text-red-800 sm:p-4"
-        >
-          {error}
-        </div>
-      )}
-      {mensaje && (
-        <div
-          role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-800 sm:p-4"
-        >
-          {mensaje}
+      {(error || mensaje) && (
+        <div ref={avisosRef} className="space-y-4 sm:space-y-6">
+          {error && (
+            <div
+              role="alert"
+              className="whitespace-pre-line rounded-lg border border-red-300 bg-red-50 p-3 text-red-800 sm:p-4"
+            >
+              {error}
+            </div>
+          )}
+          {mensaje && (
+            <div
+              role="status"
+              className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-emerald-800 sm:p-4"
+            >
+              {mensaje}
+            </div>
+          )}
         </div>
       )}
     </>

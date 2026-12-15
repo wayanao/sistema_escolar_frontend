@@ -1529,7 +1529,10 @@ Entrevista de admisión, paso E4 (2026-10-13). Ver
   entrevista y resultado", y a su lado "Tienes cambios sin guardar" si
   `hayCambiosSinGuardar`. `ResultadoAdmisionView` ya no tiene botón propio y
   va dentro del mismo formulario. `EncabezadoAdmisionesView` recibe `onSalir`
-  para el regreso a Años lectivos (la página pregunta si hay cambios).
+  para el regreso a Años lectivos (la página pregunta si hay cambios) y
+  `avisosRef`, que marca dónde están los avisos: después de guardar, la
+  página lleva la pantalla hasta ellos (o al primer campo con
+  `aria-invalid`, si falta algo).
 - En móvil todo va en una columna, con lo abierto primero y botones a ancho
   completo; en pantalla ancha, la lista a la izquierda y lo abierto a la
   derecha.

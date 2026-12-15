@@ -792,6 +792,18 @@ no cambia.
   una sola recarga de la lista); con una sola parte cambiada, 2, como antes.
 - `guardarResultado` y `guardandoResultado` salieron del hook; `guardarFicha`
   guarda todo.
+- **La pantalla va sola** (pedido del usuario después de probarlo en local,
+  el mismo día: "que cuando guarde, o falte algo haga el auto scroll"). El
+  botón queda abajo y los avisos arriba, fuera de la vista. Después de
+  guardar la ficha, registrar un aspirante o matricular, la página
+  (`AdmisionesAdmin.jsx`) lleva la pantalla al aviso (verde o rojo); si falta
+  algo, al primer campo marcado con `aria-invalid` y le pasa el cursor, como
+  hace el navegador con los campos obligatorios (la ficha del estudiante
+  usa esos, así que ahí va al aviso). Lo pone en el centro: arriba está la
+  barra fija del menú y, en el celular, abajo la de los botones. Suave, salvo
+  que el sistema pida menos movimiento (`llevarALaVista`, igual que
+  Estudiantes, Pagos y Egresos). Se cumple en un efecto, cuando el aviso o
+  el error ya están pintados.
 
 ### Lo que no cubre
 
@@ -836,24 +848,30 @@ esos archivos ya pasaban).
   viejos, y tres que guardaban sin ningún cambio ("muestra tal cual el
   mensaje del backend", "guardar sin tocar las preguntas" y "si la lista de
   preguntas no llega"): ahora escriben algo antes.
+- La pantalla que va sola, 5 más en `AdmisionesAdmin.test.jsx`: guardar sube
+  al aviso; si faltan los apellidos y el motivo, va primero a los apellidos
+  (con el cursor) y, ya escritos, al motivo; el rechazo del backend sube a su
+  mensaje; registrar (al campo que falta y luego al aviso); matricular. Las 5
+  fallan si se apaga el movimiento.
 
 Verificación: las 247 pruebas de admisiones y Años lectivos pasan;
 `pnpm run check:deploy` → **3840 pruebas en 439 archivos**, lint y build
-correctos, en una sola corrida; `git diff --check` limpio. **No se ha visto
-en un navegador.**
+correctos, en una sola corrida; `git diff --check` limpio. El usuario lo
+probó en local el 2026-12-14 ("funciona bien") y pidió que la pantalla fuera
+sola al aviso o al campo que falta.
 
 ### Siguiente
 
-- El usuario lo prueba **en local con el Colegio Demo** (nunca con
-  `tenant_2005`: el backend local escribe en la base real): escribir la
-  entrevista, elegir "Aprobado" y guardar con el único botón; volver a
-  abrirlo y ver que todo quedó; escribir algo y oprimir Cerrar, Abrir otro y
-  "← Años lectivos"; intentar Matricular con algo sin guardar. Después,
-  commit y push (no necesita backend).
+- El usuario ya lo probó **en local con el Colegio Demo** (nunca con
+  `tenant_2005`: el backend local escribe en la base real). Falta que vea la
+  pantalla que va sola: guardar desde el botón del final y ver el aviso;
+  borrar los apellidos o elegir "No aprobado" sin motivo y ver que lo lleva
+  al campo. Después, commit y push (no necesita backend).
 - **Paso 2, ofrecido y sin decidir**: que al guardar salga en el centro la
   ventana común de "Guardando…" y éxito (`mostrarEspera`, la del resto de la
-  app), en vez del aviso verde de arriba, que no se ve desde el botón del
-  final.
+  app). Lo que buscaba, que el aviso se viera desde el botón del final, ya lo
+  hace la pantalla que va sola; quedaría solo para que se parezca al resto
+  de la app.
 - También ofrecido y sin decidir: ver las admisiones de años pasados (hoy la
   página solo muestra el año en preparación; el backend ya las lee de solo
   consulta).
@@ -861,8 +879,10 @@ en un navegador.**
 ## Entrega para el siguiente chat
 
 - 2026-12-14: **un solo botón para guardar la ficha, sin commit** (ver "Un
-  solo botón para guardar"). Siguiente: prueba en local con el Colegio Demo,
-  commit y push del usuario. Sin backend.
+  solo botón para guardar"). El usuario lo probó en local y funciona; pidió
+  que la pantalla fuera sola al aviso o al campo que falta, también sin
+  commit. Siguiente: que vea eso en local con el Colegio Demo, y commit y
+  push del usuario. Sin backend.
 - 2026-10-20: **ajuste pedido por el usuario, sin commit**: Estudios
   anteriores y Familia de la entrevista en las secciones que se abren y se
   cierran, y sin el título "Preguntas del anexo" (ver "Ajuste del

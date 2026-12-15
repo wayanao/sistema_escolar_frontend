@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   anioLectivo: null,
@@ -779,5 +779,131 @@ describe("avisos antes de perder lo escrito (2026-12-14)", () => {
         "Guarda los cambios antes de imprimir: lo que se firma debe ser igual a lo guardado.",
       ),
     ).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 2026-12-14, pedido del usuario: el botón de guardar queda abajo y los
+// avisos arriba. Después de guardar, la pantalla va sola al aviso; si falta
+// algo, al primer campo que falta, con el cursor ahí.
+// ---------------------------------------------------------------------------
+
+describe("la pantalla va sola al aviso o al campo que falta (2026-12-14)", () => {
+  beforeEach(() => {
+    // JSDOM no trae matchMedia ni scrollIntoView; se simulan solo aquí.
+    window.matchMedia = vi.fn(() => ({ matches: false }));
+    Element.prototype.scrollIntoView = vi.fn();
+  });
+
+  afterEach(() => {
+    delete window.matchMedia;
+    delete Element.prototype.scrollIntoView;
+  });
+
+  // Hasta dónde se llevó la pantalla la última vez.
+  const llevadaA = () => Element.prototype.scrollIntoView.mock.contexts.at(-1);
+  const guardar = (user) =>
+    user.click(screen.getByRole("button", { name: "Guardar entrevista y resultado" }));
+
+  it("al guardar, sube hasta el aviso de que quedó guardado", async () => {
+    const user = userEvent.setup();
+    mocks.actualizarAdmision.mockResolvedValue({ ...DETALLE, entrevistador: "Psicóloga Ruiz" });
+    pintar();
+    await abrirYEscribir(user);
+
+    await guardar(user);
+
+    const aviso = await screen.findByText("Se guardaron los datos y la entrevista de Lina Díaz.");
+    await waitFor(() => expect(llevadaA()).toContainElement(aviso));
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "center",
+    });
+  });
+
+  it("si falta algo, va al primer campo que falta y deja el cursor ahí", async () => {
+    const user = userEvent.setup();
+    pintar();
+    await user.click(await screen.findByRole("button", { name: "Abrir Lina Díaz" }));
+
+    // Faltan dos cosas: los apellidos y, más abajo, el motivo del "No aprobado".
+    const apellidos = await screen.findByLabelText("Apellidos *");
+    await user.clear(apellidos);
+    await user.click(screen.getByRole("radio", { name: "No aprobado" }));
+    await guardar(user);
+
+    await waitFor(() => expect(apellidos).toHaveFocus());
+    expect(llevadaA()).toBe(apellidos);
+    expect(Element.prototype.scrollIntoView).toHaveBeenCalledWith({
+      behavior: "smooth",
+      block: "center",
+    });
+
+    // Con los apellidos puestos, lo que falta es el motivo.
+    await user.type(apellidos, "Díaz");
+    await guardar(user);
+
+    const motivo = screen.getByLabelText("Motivo de la decisión");
+    await waitFor(() => expect(motivo).toHaveFocus());
+    expect(llevadaA()).toBe(motivo);
+    expect(mocks.actualizarAdmision).not.toHaveBeenCalled();
+    expect(mocks.cambiarResultadoAdmision).not.toHaveBeenCalled();
+  });
+
+  it("si el backend lo rechaza, sube hasta su mensaje", async () => {
+    const user = userEvent.setup();
+    mocks.actualizarAdmision.mockRejectedValue({
+      response: { data: { detail: "El año lectivo 2027 no está en preparación." } },
+    });
+    pintar();
+    await abrirYEscribir(user);
+
+    await guardar(user);
+
+    const alerta = await screen.findByRole("alert");
+    await waitFor(() => expect(llevadaA()).toContainElement(alerta));
+  });
+
+  it("al registrar: si falta algo va al campo; ya registrado, al aviso", async () => {
+    const user = userEvent.setup();
+    mocks.registrarAdmision.mockResolvedValue(DETALLE);
+    pintar();
+    await user.click(await screen.findByRole("button", { name: "Nuevo aspirante" }));
+
+    await user.click(screen.getByRole("button", { name: "Registrar aspirante" }));
+
+    const nombre = screen.getByLabelText("Nombre *");
+    await waitFor(() => expect(nombre).toHaveFocus());
+    expect(llevadaA()).toBe(nombre);
+
+    await user.type(nombre, "Lina");
+    await user.type(screen.getByLabelText("Apellidos *"), "Díaz");
+    await user.selectOptions(screen.getByLabelText("Curso al que aspira"), "20");
+    await user.click(screen.getByLabelText(/La familia autoriza el tratamiento de estos datos/));
+    await user.type(screen.getByLabelText("Quién autoriza *"), "Marta Díaz");
+    await user.click(screen.getByRole("button", { name: "Registrar aspirante" }));
+
+    const aviso = await screen.findByText(
+      "Se registró a Lina Díaz como aspirante. Ahora puedes escribir la entrevista.",
+    );
+    await waitFor(() => expect(llevadaA()).toContainElement(aviso));
+  });
+
+  it("al matricular, sube hasta el aviso de la matrícula", async () => {
+    const user = userEvent.setup();
+    mocks.obtenerAdmision.mockResolvedValue(APROBADO);
+    mocks.matricularAdmision.mockResolvedValue({
+      mensaje: "Matrícula creada en 2027 para Lina Díaz.",
+      estudiante_id: 55,
+      admision: { ...APROBADO, estudiante_id: 55, matriculada: true, editable: false },
+    });
+    pintar();
+    const seccion = await abrirMatricula(user);
+
+    await user.type(controlDe(seccion, "Dirección (calle o carrera y número)"), "Calle 9");
+    await user.click(within(seccion).getByRole("button", { name: "Matricular en 2027" }));
+
+    const aviso = await screen.findByText("Matrícula creada en 2027 para Lina Díaz.");
+    await waitFor(() => expect(llevadaA()).toContainElement(aviso));
   });
 });
